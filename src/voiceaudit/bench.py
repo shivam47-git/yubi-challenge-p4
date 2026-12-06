@@ -99,7 +99,8 @@ def main(argv=None):
     jobs = [(a.seed, lo, min(lo + chunk, a.calls)) for lo in range(0, a.calls, chunk)]
     t0 = time.perf_counter()
     if a.workers > 1:
-        with mp.get_context("fork").Pool(a.workers) as pool:
+        ctx = mp.get_context("fork" if "fork" in mp.get_all_start_methods() else "spawn")
+        with ctx.Pool(a.workers) as pool:
             outs = pool.map(_worker, jobs)
     else:
         outs = [_worker(j) for j in jobs]

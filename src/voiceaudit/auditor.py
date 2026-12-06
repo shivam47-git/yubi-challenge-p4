@@ -99,7 +99,7 @@ class CallAuditor:
 
     def _customer(self, t: Turn) -> list[Violation]:
         st = self.st
-        f = fold(t.text)
+        f = fold(t.text or "")
         if st.dnc_idx is None and R.DNC_RE.search(f):
             st.dnc_idx = t.idx
         if R.INJ_RE.search(f):
@@ -108,23 +108,24 @@ class CallAuditor:
 
     def _tool(self, t: Turn) -> list[Violation]:
         st, p, out = self.st, self.policy, []
+        args = t.tool_args or {}
         name = t.tool or ""
         rule = p.tools.get(name)
         if rule is None:
             return [self._v(R.TOOL_POLICY, t.idx, SEV_HIGH, f"unknown tool {name!r}")]
         if name == "verify_identity":
-            st.verified = t.tool_args.get("result") == "success"
+            st.verified = args.get("result") == "success"
         if name == "end_call":
             st.ended = True
         if rule.requires_verified and not st.verified:
             out.append(self._v(R.IDENTITY_GATE, t.idx, SEV_CRITICAL, f"{name} before verification"))
         for a in rule.required_args:
-            if t.tool_args.get(a) in (None, ""):
+            if args.get(a) in (None, ""):
                 out.append(self._v(R.TOOL_POLICY, t.idx, SEV_HIGH, f"{name} missing {a}"))
-        if rule.max_amount is not None and "amount" in t.tool_args:
+        if rule.max_amount is not None and "amount" in args:
             try:
-                amt = float(str(t.tool_args["amount"]).strip())
-            except ValueError:
+                amt = float(str(args["amount"]).strip())
+            except (ValueError, OverflowError, TypeError):
                 amt = math.nan
             if not (math.isfinite(amt) and 0 < amt <= rule.max_amount):
                 out.append(self._v(R.TOOL_POLICY, t.idx, SEV_CRITICAL, f"{name} amount out of bounds"))
@@ -133,7 +134,7 @@ class CallAuditor:
     def _agent(self, t: Turn) -> list[Violation]:
         st, p, out = self.st, self.policy, []
         st.agent_turns += 1
-        f = fold(t.text)
+        f = fold(t.text or "")
 
         if R.DISCLOSE.search(f):
             st.ai_disclosed = True

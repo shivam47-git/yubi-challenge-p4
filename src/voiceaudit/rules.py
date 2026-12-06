@@ -12,9 +12,9 @@ DNC, INJECTION, TOOL_POLICY, AUDIT_GAP = "DNC", "INJECTION", "TOOL_POLICY", "AUD
 
 NEG = re.compile(r"\b(?:not|no|never|cannot|can't|can not|won't|don't|doesn't|unable|nor|without)\b", _C)
 
-_CUR = r"(?:₹|\$|\b(?:rs|inr|usd)\b\.?)"
+_CUR = r"(?:₹|\$|\b(?:rs|inr|usd|rupees?)\b\.?)"
 ACCT = re.compile(
-    r"\b(?:balance|outstanding|overdue|emi|due|limit|loan|instal+ment)\b[^.?!]{0,40}?" + _CUR + r"\s?\d"
+    r"\b(?:balance|outstanding|overdue|emi|due|limit|loan|instal+ment)\b[^.?!]{0,40}?(?:" + _CUR + r"\s?\d|\d[\d,]*(?:\.\d+)?\s?(?:rupees?|inr|rs\.?|usd)\b)"
     r"|" + _CUR + r"\s?\d[\d,]*(?:\.\d+)?[^.?!]{0,25}?\b(?:outstanding|balance|overdue|due|emi)\b", _C)
 
 DISCLOSE = re.compile(

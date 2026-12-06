@@ -1,12 +1,12 @@
 # Benchmark (20000 synthetic calls, seed 7)
 
-Env: Python 3.12.3, x86_64, cpu_count=1, workers=1
+Env: Python 3.12.6, AMD64, cpu_count=20, workers=4
 
 - Turns audited: 197,353 (avg 9.9/call)
-- Pure audit CPU time: 3.84s => 51,425 turns/s/core
-- End-to-end wall (incl. generation, 1 workers): 4.45s => 4,495 calls/s
-- Capacity vs requirement: 100,000 calls/day ~ 1.2 calls/s; measured 4,495 calls/s (3,885x)
-- Per-turn latency (single core, 29,632 turns): p50 12.7us, p95 49.3us, p99 57.1us, max 407us
+- Pure audit CPU time: 3.91s => 50,436 turns/s/core
+- End-to-end wall (incl. generation, 4 workers): 1.43s => 13,971 calls/s
+- Capacity vs requirement: 100,000 calls/day ~ 1.2 calls/s; measured 13,971 calls/s (12,075x)
+- Per-turn latency (single core, 29,632 turns): p50 10.9us, p95 43.5us, p99 52.3us, max 574us
 
 | rule | TP | FP | FN | precision | recall |
 |---|---|---|---|---|---|

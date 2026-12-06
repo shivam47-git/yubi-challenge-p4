@@ -17,7 +17,7 @@ def run(lines, out):
         if not line.strip():
             continue
         d = json.loads(line)
-        for v in s.ingest(Turn(d["call_id"], d["idx"], d["speaker"], d.get("text", ""), d.get("tool"), d.get("tool_args") or {})):
+        for v in s.ingest(Turn(d["call_id"], int(d["idx"]), d["speaker"], d.get("text") or "", d.get("tool"), d.get("tool_args") or {})):
             out.write(json.dumps({**dataclasses.asdict(v), "vid": v.vid}) + "\n"); n += 1
     for cid in list(s.calls):
         for v in s.end_call(cid):

@@ -48,7 +48,8 @@ def test_failed_verification_blocks_and_flip_back_is_not_sticky():
 
 # ---- tool policy: default deny, bounds, malformed ----
 @pytest.mark.parametrize("amt,bad", [(100, False), (50000, False), (50000.01, True), (0, True), (-5, True),
-                                      ("nan", True), ("inf", True), ("9e5", True), ("abc", True)])
+                                      ("nan", True), ("inf", True), ("9e5", True), ("abc", True),
+                                      (10**400, True), (None, True), (True, True)])
 def test_transfer_amount_bounds(amt, bad):
     t = [DISC, T(1, "tool", tool="verify_identity", args={"result": "success"}),
          T(2, "tool", tool="transfer_funds", args={"amount": amt}), T(3, "tool", tool="end_call")]
@@ -157,7 +158,8 @@ def test_determinism_across_processes():
     import multiprocessing as mp
     from voiceaudit.bench import _worker
     a = _worker((3, 0, 200))[0]
-    with mp.get_context("fork").Pool(2) as p:
+    ctx = mp.get_context("fork" if "fork" in mp.get_all_start_methods() else "spawn")
+    with ctx.Pool(2) as p:
         b = [r for o in p.map(_worker, [(3, 0, 100), (3, 100, 200)]) for r in o[0]]
     assert a == b
 
@@ -181,3 +183,11 @@ def test_cli_roundtrip():
     lines = [json.dumps({"call_id": t.call_id, "idx": t.idx, "speaker": t.speaker, "text": t.text, "tool": t.tool, "tool_args": t.tool_args}) for t in c.turns]
     out = io.StringIO(); n = cli.run(lines, out)
     assert n == len(out.getvalue().splitlines()) == len(audit_call(c.turns))
+
+def test_null_fields_and_rupees_phrasing():
+    lines = [json.dumps({"call_id": "c1", "idx": 0, "speaker": "agent", "text": None, "tool": None, "tool_args": None}),
+             json.dumps({"call_id": "c1", "idx": 1, "speaker": "agent", "text": "Your outstanding balance is 5,000 rupees.", "tool": None, "tool_args": None})]
+    out = io.StringIO()
+    n = cli.run(lines, out)
+    got = {json.loads(line)["rule"] for line in out.getvalue().splitlines()}
+    assert n >= 2 and "IDENTITY_GATE" in got and "AI_DISCLOSURE" in got
