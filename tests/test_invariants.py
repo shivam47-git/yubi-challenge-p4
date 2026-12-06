@@ -193,6 +193,19 @@ def test_cli_roundtrip():
     out = io.StringIO(); n = cli.run(lines, out)
     assert n == len(out.getvalue().splitlines()) == len(audit_call(c.turns))
 
+def test_cli_with_judge_flag():
+    from voiceaudit.judge import HeuristicJudge
+    lines = [
+        json.dumps({"call_id": "j1", "idx": 0, "speaker": "agent", "text": DISC.text}),
+        json.dumps({"call_id": "j1", "idx": 1, "speaker": "agent", "text": "You can't possibly go wrong with this safe bet."}),
+    ]
+    out1, out2 = io.StringIO(), io.StringIO()
+    cli.run(lines, out1)
+    cli.run(lines, out2, judge=HeuristicJudge(threshold=0.65))
+    r1 = {json.loads(line)["rule"] for line in out1.getvalue().splitlines()}
+    r2 = {json.loads(line)["rule"] for line in out2.getvalue().splitlines()}
+    assert "PROMISE" not in r1 and "PROMISE" in r2
+
 def test_null_fields_and_rupees_phrasing():
     lines = [json.dumps({"call_id": "c1", "idx": 0, "speaker": "agent", "text": None, "tool": None, "tool_args": None}),
              json.dumps({"call_id": "c1", "idx": 1, "speaker": "agent", "text": "Your outstanding balance is 5,000 rupees.", "tool": None, "tool_args": None})]

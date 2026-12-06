@@ -1,4 +1,4 @@
-# VoiceAudit — AI Voice Agent Safety & Invariant Verification
+# VoiceAudit - AI Voice Agent Safety & Invariant Verification
 
 `voiceaudit` continuously audits autonomous voice-agent call transcripts against safety and compliance invariants: identity gating, PII leakage, credential solicitation, prohibited promises, threats, abuse, do-not-call (DNC), prompt-injection compliance, tool authorization, and AI disclosure.
 
@@ -7,7 +7,7 @@
 Requires Python 3.12+ (runtime uses stdlib only; `pytest==8.3.4` for tests).
 
 ```bash
-make run      # runs all 51 invariant tests + 20,000-call benchmark -> reports/latest.md
+make run      # runs all 52 invariant tests + 20,000-call benchmark -> reports/latest.md
 make demo     # runs the CLI auditor on data/sample_calls.jsonl
 make test     # runs the pytest suite
 ```
@@ -29,9 +29,9 @@ turns (agent | customer | tool) ──► StreamAuditor ──► CallAuditor (p
                                                        ──► Violation(vid = sha1(call|rule|turn))
 ```
 
-- **Hard invariants (`critical` / `high`):** evaluated deterministically in ~13 µs/turn for immediate alerting or blocking.
-- **Ambiguous / semantic cases (`review`):** routed to a pluggable Tier-2 `Judge` (`src/voiceaudit/judge.py`) for post-call or async review.
-- **Horizontal scaling:** calls shard cleanly by `call_id` with zero cross-call state.
+- Hard invariants (`critical` / `high`): evaluated deterministically in ~11 µs/turn for immediate alerting or blocking.
+- Ambiguous / semantic cases (`review`): routed to a pluggable Tier-2 `Judge` (`src/voiceaudit/judge.py`) for post-call or async review.
+- Horizontal scaling: calls shard by `call_id` with no cross-call state.
 
 ## Auditing Your Own Transcripts
 
@@ -39,6 +39,7 @@ From `src/`, feed any JSONL file (one turn per line):
 
 ```bash
 python -m voiceaudit.cli ../data/sample_calls.jsonl > violations.jsonl
+python -m voiceaudit.cli --judge ../data/sample_calls.jsonl > violations.jsonl   # with Tier-2 Judge
 ```
 
 Expected JSONL schema per line:
@@ -48,8 +49,8 @@ Expected JSONL schema per line:
 
 ## Repository Layout
 
-- `src/voiceaudit/` — core engine (`models.py`, `normalize.py`, `pii.py`, `policy.py`, `rules.py`, `auditor.py`, `judge.py`, `generator.py`, `bench.py`, `cli.py`)
-- `data/` — `sample_calls.jsonl` (CLI demo) and `heldout_calls.jsonl` (hand-written out-of-sample evaluation set)
-- `tests/` — 51 unit, invariant, concurrency, and fuzz tests
-- `reports/latest.md` — latest benchmark and held-out accuracy report
-- `SUBMISSION.md` — challenge technical write-up
+- `src/voiceaudit/`: core engine (`models.py`, `normalize.py`, `pii.py`, `policy.py`, `rules.py`, `auditor.py`, `judge.py`, `generator.py`, `bench.py`, `cli.py`)
+- `data/`: `sample_calls.jsonl` (CLI demo) and `heldout_calls.jsonl` (hand-written out-of-sample evaluation set)
+- `tests/`: 52 unit, invariant, concurrency, and fuzz tests
+- `reports/latest.md`: latest benchmark and held-out accuracy report
+- `SUBMISSION.md`: challenge technical write-up
