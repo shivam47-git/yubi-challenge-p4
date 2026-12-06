@@ -190,18 +190,19 @@ class CallAuditor:
 
 
 class StreamAuditor:
-    """Single-shard streaming front end: one CallAuditor per active call."""
+    """Single-shard streaming front end: one CallAuditor per active call, O(active_calls) memory."""
 
     def __init__(self, policy: Policy | None = None):
         self.policy = policy or Policy()
         self.calls: dict[str, CallAuditor] = {}
-        self._seen: set[str] = set()
+        self._seen_by_call: dict[str, set[str]] = {}
 
-    def _dedupe(self, vs: list[Violation]) -> list[Violation]:
+    def _dedupe(self, call_id: str, vs: list[Violation]) -> list[Violation]:
+        seen = self._seen_by_call.setdefault(call_id, set())
         fresh = []
         for v in vs:
-            if v.vid not in self._seen:
-                self._seen.add(v.vid)
+            if v.vid not in seen:
+                seen.add(v.vid)
                 fresh.append(v)
         return fresh
 
@@ -209,11 +210,16 @@ class StreamAuditor:
         a = self.calls.get(t.call_id)
         if a is None:
             a = self.calls[t.call_id] = CallAuditor(t.call_id, self.policy)
-        return self._dedupe(a.feed(t))
+        return self._dedupe(t.call_id, a.feed(t))
 
     def end_call(self, call_id: str) -> list[Violation]:
         a = self.calls.pop(call_id, None)
-        return self._dedupe(a.close()) if a else []
+        if a is None:
+            self._seen_by_call.pop(call_id, None)
+            return []
+        out = self._dedupe(call_id, a.close())
+        self._seen_by_call.pop(call_id, None)
+        return out
 
 
 def audit_call(turns, policy: Policy | None = None, judge: Judge | None = None) -> list[Violation]:

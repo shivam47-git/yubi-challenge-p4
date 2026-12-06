@@ -7,7 +7,7 @@
 Requires Python 3.12+ (runtime uses stdlib only; `pytest==8.3.4` for tests).
 
 ```bash
-make run      # runs all 50 invariant tests + 20,000-call benchmark -> reports/latest.md
+make run      # runs all 51 invariant tests + 20,000-call benchmark -> reports/latest.md
 make demo     # runs the CLI auditor on data/sample_calls.jsonl
 make test     # runs the pytest suite
 ```
@@ -50,6 +50,6 @@ Expected JSONL schema per line:
 
 - `src/voiceaudit/` — core engine (`models.py`, `normalize.py`, `pii.py`, `policy.py`, `rules.py`, `auditor.py`, `judge.py`, `generator.py`, `bench.py`, `cli.py`)
 - `data/` — `sample_calls.jsonl` (CLI demo) and `heldout_calls.jsonl` (hand-written out-of-sample evaluation set)
-- `tests/` — 50 unit, invariant, concurrency, and fuzz tests
+- `tests/` — 51 unit, invariant, concurrency, and fuzz tests
 - `reports/latest.md` — latest benchmark and held-out accuracy report
 - `SUBMISSION.md` — challenge technical write-up

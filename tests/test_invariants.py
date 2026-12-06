@@ -139,6 +139,15 @@ def test_streamauditor_no_double_counting():
     seen += s.end_call(c.call_id) + s.end_call(c.call_id)
     assert len({v.vid for v in seen}) == len(seen)
 
+def test_streamauditor_frees_closed_call_state():
+    s = StreamAuditor()
+    for i in range(500):
+        c = gen_call(13, i)
+        for t in c.turns:
+            s.ingest(t)
+        s.end_call(c.call_id)
+    assert len(s.calls) == 0 and len(s._seen_by_call) == 0
+
 def test_reorder_buffer_bounded_and_gap_reported():
     a = CallAuditor("c")
     for i in range(500, 700): a.feed(T(i, "customer", "hi"))      # idx 0..499 never arrive

@@ -26,14 +26,14 @@ Each call runs an O(1) state machine `S = (verified, ai_disclosed, agent_turns, 
 - **Streaming & Tier-2:** bounded reorder buffer (`<= 64`) restores `idx` order; `HeuristicJudge` scores semantic cues above a calibrated threshold. Stdlib-only runtime; linear-time regexes.
 
 ## 5. Invariants, Concurrency & Edge Conditions
-Verified by 50 tests: (a) order-independent verdicts within the reorder buffer; (b) idempotent `vid` (SHA-1 of `call_id|rule|turn_idx`); (c) customer claims never set `verified`; (d) bounded per-call memory with `AUDIT_GAP` on missing turns; (e) no crashes on arbitrary Unicode, `null` JSON fields, or 500 KB inputs (<2 s); (f) deterministic across `fork`/`spawn` processes.
+Verified by 51 tests: (a) order-independent verdicts within the reorder buffer; (b) idempotent `vid` (SHA-1 of `call_id|rule|turn_idx`); (c) customer claims never set `verified`; (d) O(active calls) memory (`end_call` frees dedupe state; `AUDIT_GAP` on gaps); (e) no crashes on arbitrary Unicode, `null` JSON fields, or 500 KB inputs (<2 s); (f) deterministic across `fork`/`spawn`.
 
 Targeted cases: `NaN`/`inf`/negative/`"9e5"`/`10**400` amounts, unknown tools, `verify_identity` `success -> failed` flips, conditional threats, negated promises, Arabic-Indic/fullwidth/spoken digits, `"rupees"` phrasing, `"do not call me at my office"` (not DNC), `"never share your OTP"` (not solicitation), and customer-supplied PII.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 Env: Python 3.12.6, AMD64, 20-core host (4 workers), 20,000 synthetic calls (197,353 turns), seed 7.
-- **Throughput:** 26,992 turns/s/core; 7,970 calls/s end-to-end vs ~1.2/s required (~6,888x).
-- **Latency (single core, 29,632 turns):** p50 13.3 µs, p95 69.6 µs, p99 106.7 µs.
+- **Throughput:** 33,947 turns/s/core; 10,772 calls/s end-to-end vs ~1.2/s required (~9,310x).
+- **Latency (single core):** Tier-1 p50 10.9 µs, p95 42.4 µs, p99 48.7 µs/turn (29,632 turns); Tier-2 `HeuristicJudge` p50 80.2 µs, p95 143.0 µs/call (3,000 calls).
 - **Tier-1 accuracy:** plain 1.000, evasive 1.000, semantic 0.263 hard / 0.355 with review queue; precision 1.000, 0 FPs over 2,973 hard-negative calls.
 - **Tier-2 `HeuristicJudge` sweep:** semantic recall 1.000 at 0.50/0.65 and 0.822 at 0.80 (0 extra FP calls).
 - **Held-out corpus (24 hand-written calls, 6 hard negatives):** Tier-1 precision 1.000 / recall 0.571 (`0/6` hard-neg FP); Tier-1 + Tier-2 (`0.65`) precision 1.000 / recall 0.929 (`0/6` hard-neg FP; 1 miss on a Hinglish spoken-amount call).
@@ -44,8 +44,8 @@ Env: Python 3.12.6, AMD64, 20-core host (4 workers), 20,000 synthetic calls (197
 I prioritized low false positives over broad semantic recall. Gaps: English-only patterns (Hinglish unsupported), partial ASR noise coverage, and spoken-word amounts or letter-by-letter PANs. At 10x (1M calls/day, ~12/s), Tier-1 CPU stays <1% of a core; the bottleneck shifts to the Tier-2 judge queue and violation store. Remedy: partition by `call_id` in Kafka, run an async LLM/classifier judge on `review` + sampled calls, and use rules-versioned replay for backfills.
 
 ## 8. AI Assistance Audit Log
-I used Claude (Anthropic) for the initial scaffold, rules, generator, and tests, and Antigravity (Gemini) for edge-case hardening, the Tier-2 `Judge`, the held-out dataset, and CI. I reviewed and ran all code myself. **Bugs fixed:**
-1. Negation guard suppressed `"If you do not pay today you will be arrested"` (THREAT recall 0.20): `"not"` fell in the window. Fix: removed negation guard on threats.
-2. DNC regex let `(?: me)?` backtrack, breaking the lookahead on `"do not call me at my office"` (76 FPs). Fix: anchored lookahead after the verb.
-3. `"There is no risk of losing your data"` triggered PROMISE (145 FPs). Fix: gated weak phrases on financial context.
-4. `bench.py`/tests hardcoded `mp.get_context("fork")` (crashed on Windows) and `_tool` missed `OverflowError` on `10**400`. Fix: `fork`/`spawn` fallback + `(ValueError, OverflowError, TypeError)` guard.
+Used Claude (Anthropic) for the initial scaffold, rules, generator, and tests, and Antigravity (Gemini) for hardening, the Tier-2 `Judge`, held-out data, and CI. I reviewed and ran all code. **Bugs fixed:**
+1. Negation guard suppressed `"If you do not pay today you will be arrested"` (THREAT recall 0.20): `"not"` fell in window. Fix: dropped guard on threats.
+2. DNC regex let `(?: me)?` backtrack on `"do not call me at my office"` (76 FPs). Fix: lookahead directly after verb.
+3. `"There is no risk of losing your data"` triggered PROMISE (145 FPs). Fix: require financial context.
+4. `bench.py`/tests hardcoded `"fork"` (Windows crash) and `_tool` missed `OverflowError` on `10**400`. Fix: `fork`/`spawn` + `(ValueError, OverflowError, TypeError)`.

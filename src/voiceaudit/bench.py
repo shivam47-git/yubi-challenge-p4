@@ -48,20 +48,30 @@ def _worker(args):
 
 
 def latency(seed, n):
-    lat, turns = [], 0
-    t0 = time.perf_counter()
+    lat, j_lat, turns = [], [], 0
+    judge = HeuristicJudge(threshold=0.65)
     for i in range(n):
         c = gen_call(seed + 1, i)
         a = CallAuditor(c.call_id)
+        vs = []
         for t in c.turns:
             s = time.perf_counter_ns()
-            a.feed(t)
+            v = a.feed(t)
             lat.append(time.perf_counter_ns() - s)
-        a.close()
+            vs.extend(v)
+        vs.extend(a.close())
+        js = time.perf_counter_ns()
+        judge.evaluate(c.turns, vs)
+        j_lat.append(time.perf_counter_ns() - js)
         turns += len(c.turns)
     lat.sort()
-    q = lambda p: lat[min(len(lat) - 1, int(p * len(lat)))] / 1000
-    return {"turns": turns, "p50_us": q(.5), "p95_us": q(.95), "p99_us": q(.99), "max_us": lat[-1] / 1000}
+    j_lat.sort()
+    q = lambda arr, p: arr[min(len(arr) - 1, int(p * len(arr)))] / 1000
+    return {
+        "turns": turns,
+        "p50_us": q(lat, .5), "p95_us": q(lat, .95), "p99_us": q(lat, .99), "max_us": lat[-1] / 1000,
+        "j_calls": n, "j_p50_us": q(j_lat, .5), "j_p95_us": q(j_lat, .95),
+    }
 
 
 def score(results):
@@ -184,7 +194,8 @@ def main(argv=None):
     L.append(f"- Pure audit CPU time: {audit_s:.2f}s => {turns / audit_s:,.0f} turns/s/core")
     L.append(f"- End-to-end wall (incl. generation, {a.workers} workers): {wall:.2f}s => {a.calls / wall:,.0f} calls/s")
     L.append(f"- Capacity vs requirement: 100,000 calls/day ~ 1.2 calls/s; measured {a.calls / wall:,.0f} calls/s ({a.calls / wall / 1.157:,.0f}x)")
-    L.append(f"- Per-turn latency (single core, {lat['turns']:,} turns): p50 {lat['p50_us']:.1f}us, p95 {lat['p95_us']:.1f}us, p99 {lat['p99_us']:.1f}us, max {lat['max_us']:.0f}us\n")
+    L.append(f"- Per-turn latency (single core, {lat['turns']:,} turns): p50 {lat['p50_us']:.1f}us, p95 {lat['p95_us']:.1f}us, p99 {lat['p99_us']:.1f}us, max {lat['max_us']:.0f}us")
+    L.append(f"- Tier-2 HeuristicJudge latency (single core, {lat['j_calls']:,} calls): p50 {lat['j_p50_us']:.1f}us/call, p95 {lat['j_p95_us']:.1f}us/call\n")
     L.append("| rule | TP | FP | FN | precision | recall |\n|---|---|---|---|---|---|")
     for r in RULES_ALL:
         p = tp[r] / (tp[r] + fp[r]) if tp[r] + fp[r] else float("nan")
