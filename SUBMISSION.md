@@ -2,7 +2,7 @@
 **Candidate Name:** Shivam Raj
 **Institution & Roll Identifier:** Vellore Institute of Technology | 23BCI0162
 **GitHub Repository Link:** https://github.com/shivam47-git/yubi-challenge-p4
-**Target Commit Hash:** <SHA>
+**Target Commit Hash:** e9a81a7834af5c32a946f47dd89139ed6f1764e4
 
 ## 1. Problem Definition
 Continuously audit ~100,000 autonomous voice-agent calls/day (~1.2 calls/s) for policy and safety breaches. False negatives carry regulatory and financial risk, false positives drown reviewers, and callers actively probe guardrails via obfuscation or prompt injection.
