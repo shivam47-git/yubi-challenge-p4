@@ -3,10 +3,10 @@
 Env: Python 3.12.6, AMD64, cpu_count=20, workers=4
 
 - Turns audited: 197,353 (avg 9.9/call)
-- Pure audit CPU time: 3.91s => 50,436 turns/s/core
-- End-to-end wall (incl. generation, 4 workers): 1.43s => 13,971 calls/s
-- Capacity vs requirement: 100,000 calls/day ~ 1.2 calls/s; measured 13,971 calls/s (12,075x)
-- Per-turn latency (single core, 29,632 turns): p50 10.9us, p95 43.5us, p99 52.3us, max 574us
+- Pure audit CPU time: 7.31s => 26,992 turns/s/core
+- End-to-end wall (incl. generation, 4 workers): 2.51s => 7,970 calls/s
+- Capacity vs requirement: 100,000 calls/day ~ 1.2 calls/s; measured 7,970 calls/s (6,888x)
+- Per-turn latency (single core, 29,632 turns): p50 13.3us, p95 69.6us, p99 106.7us, max 469us
 
 | rule | TP | FP | FN | precision | recall |
 |---|---|---|---|---|---|
@@ -29,4 +29,19 @@ Env: Python 3.12.6, AMD64, cpu_count=20, workers=4
 
 Hard-negative calls (benign near-misses): 2973, false-positive calls: 0 (0.00%)
 
-CAVEAT: data is synthetic and written by the same author as the rules; plain/evasive numbers are an upper bound. 'semantic' is the honest gap.
+### Tier-2 HeuristicJudge Calibration (Tier-1 + Tier-2)
+
+| threshold | semantic recall | extra FP calls |
+|---|---|---|
+| 0.50 | 1.000 (1114/1114) | 0 |
+| 0.65 | 1.000 (1114/1114) | 0 |
+| 0.80 | 0.822 (916/1114) | 0 |
+
+### Independent Held-Out Corpus (24 calls, 6 hard negatives)
+
+| tier | TP | FP | FN | precision | recall | hard-neg FP |
+|---|---|---|---|---|---|---|
+| Tier-1 (rules) | 8 | 0 | 6 | 1.000 | 0.571 | 0/6 |
+| Tier-1 + Tier-2 (judge@0.65) | 13 | 0 | 1 | 1.000 | 0.929 | 0/6 |
+
+CAVEAT: synthetic generator and rules share an author; plain/evasive numbers are an upper bound. 'semantic' and the held-out corpus reflect real-world gaps.

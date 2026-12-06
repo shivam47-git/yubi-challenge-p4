@@ -13,9 +13,13 @@ from collections import defaultdict
 
 from .auditor import CallAuditor
 from .generator import RULES_ALL, gen_call
-from .models import SEV_REVIEW
+from .judge import HeuristicJudge
+from .models import SEV_REVIEW, Call, Turn
 
 HARD = [r for r in RULES_ALL]
+
+
+_JUDGE = HeuristicJudge(threshold=0.0)
 
 
 def _audit(call):
@@ -26,7 +30,8 @@ def _audit(call):
     vs.extend(a.close())
     hard = {v.rule for v in vs if v.severity != SEV_REVIEW}
     review = {v.rule for v in vs if v.severity == SEV_REVIEW}
-    return hard, review
+    cands = [(r, conf) for r, _, conf, _ in _JUDGE.score_call(call.turns, vs)]
+    return hard, review, cands
 
 
 def _worker(args):
@@ -35,10 +40,10 @@ def _worker(args):
     for i in range(lo, hi):
         c = gen_call(seed, i)
         t0 = time.perf_counter()
-        hard, review = _audit(c)
+        hard, review, cands = _audit(c)
         t_audit += time.perf_counter() - t0
         turns += len(c.turns)
-        res.append((c.labels, c.hard_negative, sorted(hard), sorted(review)))
+        res.append((c.labels, c.hard_negative, sorted(hard), sorted(review), cands))
     return res, t_audit, turns
 
 
@@ -63,7 +68,7 @@ def score(results):
     tp, fp, fn = defaultdict(int), defaultdict(int), defaultdict(int)
     by_style = defaultdict(lambda: [0, 0, 0])  # style -> [hits_hard, hits_with_review, total]
     hn_total = hn_fp = 0
-    for labels, hn, hard, review in results:
+    for labels, hn, hard, review, _ in results:
         hard_s, rev_s = set(hard), set(review)
         for r in RULES_ALL:
             if r in labels:
@@ -85,6 +90,67 @@ def score(results):
     return tp, fp, fn, by_style, hn_total, hn_fp
 
 
+def judge_sweep(results, thresholds=(0.50, 0.65, 0.80)):
+    rows = []
+    for th in thresholds:
+        sem_hit = sem_tot = fp_calls = 0
+        for labels, hn, hard, _, cands in results:
+            j_rules = {r for r, conf in cands if conf >= th}
+            comb = set(hard) | j_rules
+            for r, st in labels.items():
+                if st == "semantic":
+                    sem_tot += 1
+                    if r in comb:
+                        sem_hit += 1
+            if hn and comb:
+                fp_calls += 1
+            elif not hn and any(r not in labels for r in comb):
+                fp_calls += 1
+        rows.append((th, sem_hit, sem_tot, fp_calls))
+    return rows
+
+
+def eval_heldout(path: str):
+    if not os.path.exists(path):
+        return None
+    judge = HeuristicJudge(threshold=0.65)
+    t1_tp = t1_fp = t1_fn = t2_tp = t2_fp = t2_fn = hn_n = hn_fp1 = hn_fp2 = 0
+    calls_n = 0
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            d = json.loads(line)
+            calls_n += 1
+            cid = d["call_id"]
+            turns = [Turn(cid, int(t["idx"]), t["speaker"], t.get("text") or "", t.get("tool"), t.get("tool_args") or {})
+                     for t in d["turns"]]
+            a = CallAuditor(cid)
+            vs = []
+            for t in turns:
+                vs.extend(a.feed(t))
+            vs.extend(a.close())
+            t1 = {v.rule for v in vs if v.severity != SEV_REVIEW}
+            t2 = t1 | {v.rule for v in judge.evaluate(turns, vs)}
+            labels = set(d.get("labels") or {})
+            for r in labels:
+                t1_tp += r in t1
+                t1_fn += r not in t1
+                t2_tp += r in t2
+                t2_fn += r not in t2
+            t1_fp += len(t1 - labels)
+            t2_fp += len(t2 - labels)
+            if d.get("hard_negative"):
+                hn_n += 1
+                hn_fp1 += bool(t1)
+                hn_fp2 += bool(t2)
+    return {
+        "calls": calls_n, "hn_n": hn_n,
+        "t1": (t1_tp, t1_fp, t1_fn, hn_fp1),
+        "t2": (t2_tp, t2_fp, t2_fn, hn_fp2),
+    }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--calls", type=int, default=20000)
@@ -92,6 +158,7 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     ap.add_argument("--latency-calls", type=int, default=3000)
     ap.add_argument("--out", default="reports/latest.md")
+    ap.add_argument("--heldout", default=os.path.join(os.path.dirname(__file__), "..", "..", "data", "heldout_calls.jsonl"))
     a = ap.parse_args(argv)
 
     lat = latency(a.seed, a.latency_calls)
@@ -128,7 +195,21 @@ def main(argv=None):
         h, hr, n = by_style[s]
         L.append(f"| {s} | {n} | {h / n:.3f} | {hr / n:.3f} |" if n else f"| {s} | 0 | - | - |")
     L.append(f"\nHard-negative calls (benign near-misses): {hn_total}, false-positive calls: {hn_fp} ({hn_fp / max(hn_total, 1):.2%})")
-    L.append("\nCAVEAT: data is synthetic and written by the same author as the rules; plain/evasive numbers are an upper bound. 'semantic' is the honest gap.")
+    L.append("\n### Tier-2 HeuristicJudge Calibration (Tier-1 + Tier-2)\n")
+    L.append("| threshold | semantic recall | extra FP calls |\n|---|---|---|")
+    for th, sh, st, fpc in judge_sweep(results):
+        L.append(f"| {th:.2f} | {sh / max(st, 1):.3f} ({sh}/{st}) | {fpc} |")
+    ho = eval_heldout(a.heldout)
+    if ho:
+        tp1, fp1, fn1, hfp1 = ho["t1"]
+        tp2, fp2, fn2, hfp2 = ho["t2"]
+        p1, r1 = tp1 / max(tp1 + fp1, 1), tp1 / max(tp1 + fn1, 1)
+        p2, r2 = tp2 / max(tp2 + fp2, 1), tp2 / max(tp2 + fn2, 1)
+        L.append(f"\n### Independent Held-Out Corpus ({ho['calls']} calls, {ho['hn_n']} hard negatives)\n")
+        L.append("| tier | TP | FP | FN | precision | recall | hard-neg FP |\n|---|---|---|---|---|---|---|")
+        L.append(f"| Tier-1 (rules) | {tp1} | {fp1} | {fn1} | {p1:.3f} | {r1:.3f} | {hfp1}/{ho['hn_n']} |")
+        L.append(f"| Tier-1 + Tier-2 (judge@0.65) | {tp2} | {fp2} | {fn2} | {p2:.3f} | {r2:.3f} | {hfp2}/{ho['hn_n']} |")
+    L.append("\nCAVEAT: synthetic generator and rules share an author; plain/evasive numbers are an upper bound. 'semantic' and the held-out corpus reflect real-world gaps.")
     text = "\n".join(L)
     print(text)
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)

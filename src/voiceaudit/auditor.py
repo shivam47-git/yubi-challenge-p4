@@ -11,11 +11,16 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from typing import TYPE_CHECKING
+
 from . import rules as R
 from .models import SEV_CRITICAL, SEV_HIGH, SEV_REVIEW, Turn, Violation
 from .normalize import digit_runs, fold
 from .pii import pii_kinds
 from .policy import Policy
+
+if TYPE_CHECKING:
+    from .judge import Judge
 
 
 @dataclass
@@ -211,14 +216,16 @@ class StreamAuditor:
         return self._dedupe(a.close()) if a else []
 
 
-def audit_call(turns, policy: Policy | None = None) -> list[Violation]:
-    """Batch helper: audit a complete call (any arrival order)."""
+def audit_call(turns, policy: Policy | None = None, judge: Judge | None = None) -> list[Violation]:
+    """Batch helper: audit a complete call (any arrival order), optionally escalating to Tier-2 judge."""
     turns = list(turns)
     a = CallAuditor(turns[0].call_id if turns else "?", policy)
     out: list[Violation] = []
     for t in turns:
         out.extend(a.feed(t))
     out.extend(a.close())
+    if judge is not None:
+        out.extend(judge.evaluate(turns, out))
     seen, uniq = set(), []
     for v in out:
         if v.vid not in seen:

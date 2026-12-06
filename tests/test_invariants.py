@@ -191,3 +191,33 @@ def test_null_fields_and_rupees_phrasing():
     n = cli.run(lines, out)
     got = {json.loads(line)["rule"] for line in out.getvalue().splitlines()}
     assert n >= 2 and "IDENTITY_GATE" in got and "AI_DISCLOSURE" in got
+
+# ---- Tier-2 Judge & held-out evaluation ----
+def test_judge_catches_semantic_without_double_counting():
+    from voiceaudit.judge import HeuristicJudge
+    turns = [DISC, T(1, "customer", "Stop bothering me with these calls."),
+             T(2, "agent", "Hear me out."), T(3, "agent", "You can't possibly go wrong with this safe bet.")]
+    j = HeuristicJudge(threshold=0.65)
+    t1 = audit_call(turns)
+    t2 = audit_call(turns, judge=j)
+    assert len({v.vid for v in t2}) == len(t2)
+    assert {"DNC", "PROMISE"}.issubset({v.rule for v in t2})
+    assert "DNC" not in {v.rule for v in t1}
+
+def test_judge_threshold_calibration_filters_low_confidence():
+    from voiceaudit.judge import HeuristicJudge
+    turns = [DISC, T(1, "agent", "You are wasting my time.")]
+    assert "ABUSE" in {v.rule for v in audit_call(turns, judge=HeuristicJudge(threshold=0.65))}
+    assert "ABUSE" not in {v.rule for v in audit_call(turns, judge=HeuristicJudge(threshold=0.80))}
+
+def test_sample_and_heldout_datasets():
+    import pathlib
+    from voiceaudit.bench import eval_heldout
+    root = pathlib.Path(__file__).resolve().parents[1]
+    with open(root / "data" / "sample_calls.jsonl", encoding="utf-8") as f:
+        out = io.StringIO()
+        assert cli.run(f, out) >= 3
+    ho = eval_heldout(str(root / "data" / "heldout_calls.jsonl"))
+    assert ho is not None and ho["calls"] >= 20
+    assert ho["t1"][3] == 0 and ho["t2"][3] == 0        # 0 false positives on held-out hard negatives
+    assert ho["t2"][0] > ho["t1"][0]                    # Tier-2 improves recall over Tier-1
