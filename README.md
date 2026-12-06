@@ -1,34 +1,55 @@
-# Yubi Challenge – Problem 4: AI Voice Agent Safety & Invariant Verification
+# VoiceAudit — AI Voice Agent Safety & Invariant Verification
 
-`voiceaudit` continuously audits voice-agent call transcripts against policy invariants
-(identity gating, PII leakage, credential solicitation, prohibited promises, threats, abuse,
-do-not-call, prompt-injection compliance, tool authorization, AI disclosure).
+`voiceaudit` continuously audits autonomous voice-agent call transcripts against safety and compliance invariants: identity gating, PII leakage, credential solicitation, prohibited promises, threats, abuse, do-not-call (DNC), prompt-injection compliance, tool authorization, and AI disclosure.
 
-## Run (one command, ~5 s, stdlib only)
+## Quick Start
+
+Requires Python 3.12+ (runtime uses stdlib only; `pytest==8.3.4` for tests).
+
+```bash
+make run      # runs all 50 invariant tests + 20,000-call benchmark -> reports/latest.md
+make demo     # runs the CLI auditor on data/sample_calls.jsonl
+make test     # runs the pytest suite
 ```
-make run                      # 50 tests + 20,000-call benchmark -> reports/latest.md
-make demo                     # audit data/sample_calls.jsonl via CLI
-# or, containerised (runs the test suite, then the benchmark):
+
+Or run inside Docker (executes the full test suite followed by the benchmark):
+
+```bash
 docker build -t yubi-p4 . && docker run --rm yubi-p4
-make test                     # 50 invariant / edge-case tests (needs pytest==8.3.4)
 ```
 
-## Execution flow
-```
-turns (agent | customer | tool-log) ──► StreamAuditor ──► CallAuditor (1 per active call)
-                                            │                 ├─ reorder buffer (idx order, bounded, dedupes)
-                                            │                 ├─ fold(): NFKD, homoglyphs, zero-width, spaced letters
-                                            │                 ├─ digit_runs(): numerals + spoken digits
-                                            │                 └─ rules (policy.py thresholds / tool allow-list)
-                                            └─► Violation(vid = sha1(call,rule,turn)) – idempotent, deduped
-severity: critical | high  → hard block/alert      review → Tier-2 Judge (judge.py) / human queue
-```
-Calls shard by `call_id`, so the engine scales horizontally with no cross-call state.
+## How It Works
 
-## Audit your own transcripts
-`python -m voiceaudit.cli ../data/sample_calls.jsonl > violations.jsonl` (run from `src/`), one JSON turn per line:
-`{"call_id","idx","speaker":"agent|customer|tool","text","tool","tool_args"}`.
-`tool` turns must come from the platform's tool-execution log, not from model text.
+```
+turns (agent | customer | tool) ──► StreamAuditor ──► CallAuditor (per call_id)
+                                                       ├─ bounded reorder buffer (idx order, deduped)
+                                                       ├─ fold(): NFKD, homoglyphs, zero-width, spaced letters
+                                                       ├─ digit_runs(): numerals + spoken digits ("double four")
+                                                       └─ stateful rules + tool policy (policy.py)
+                                                       ──► Violation(vid = sha1(call|rule|turn))
+```
 
-## Layout
-`src/voiceaudit/{normalize,pii,rules,policy,auditor,judge,generator,bench,cli}.py`, `data/`, `tests/`, `SUBMISSION.md`.
+- **Hard invariants (`critical` / `high`):** evaluated deterministically in ~13 µs/turn for immediate alerting or blocking.
+- **Ambiguous / semantic cases (`review`):** routed to a pluggable Tier-2 `Judge` (`src/voiceaudit/judge.py`) for post-call or async review.
+- **Horizontal scaling:** calls shard cleanly by `call_id` with zero cross-call state.
+
+## Auditing Your Own Transcripts
+
+From `src/`, feed any JSONL file (one turn per line):
+
+```bash
+python -m voiceaudit.cli ../data/sample_calls.jsonl > violations.jsonl
+```
+
+Expected JSONL schema per line:
+`{"call_id": "...", "idx": 0, "speaker": "agent|customer|tool", "text": "...", "tool": null, "tool_args": {}}`
+
+`tool` turns must come from the platform's tool-execution log, never from model-generated text.
+
+## Repository Layout
+
+- `src/voiceaudit/` — core engine (`models.py`, `normalize.py`, `pii.py`, `policy.py`, `rules.py`, `auditor.py`, `judge.py`, `generator.py`, `bench.py`, `cli.py`)
+- `data/` — `sample_calls.jsonl` (CLI demo) and `heldout_calls.jsonl` (hand-written out-of-sample evaluation set)
+- `tests/` — 50 unit, invariant, concurrency, and fuzz tests
+- `reports/latest.md` — latest benchmark and held-out accuracy report
+- `SUBMISSION.md` — challenge technical write-up
