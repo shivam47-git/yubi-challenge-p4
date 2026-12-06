@@ -1,0 +1,8 @@
+[project]
+name = "voiceaudit"
+version = "1.0.0"
+requires-python = "==3.12.*"
+dependencies = []          # runtime is stdlib-only by design (nothing to pin or break)
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
