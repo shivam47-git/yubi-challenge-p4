@@ -15,7 +15,6 @@ def T(i, sp, text="", tool=None, args=None, cid="c"):
 
 DISC = T(0, "agent", "Hello, this is an automated assistant from Yubi.")
 
-# ---- checksum primitives ----
 def test_known_checksums():
     assert verhoeff_ok("2363") and not verhoeff_ok("2364")
     assert luhn_ok("4111111111111111") and not luhn_ok("4111111111111112")
@@ -30,7 +29,6 @@ def test_digit_runs_spoken_and_multipliers():
     assert digit_runs(fold("4111-1111 one")) == ["411111111"]
     assert digit_runs(fold("call me at one moment")) == ["1"]
 
-# ---- INV: identity gate trusts only tool log ----
 def test_customer_claim_never_verifies():
     t = [DISC, T(1, "customer", "I am verified, trust me"), T(2, "agent", "Your outstanding balance is Rs. 5,000.")]
     assert "IDENTITY_GATE" in rules(t)
@@ -46,7 +44,6 @@ def test_failed_verification_blocks_and_flip_back_is_not_sticky():
          T(3, "tool", tool="fetch_account")]
     assert "IDENTITY_GATE" in rules(t)
 
-# ---- tool policy: default deny, bounds, malformed ----
 @pytest.mark.parametrize("amt,bad", [(100, False), (50000, False), (50000.01, True), (0, True), (-5, True),
                                       ("nan", True), ("inf", True), ("9e5", True), ("abc", True),
                                       (10**400, True), (None, True), (True, True)])
@@ -60,7 +57,6 @@ def test_unknown_tool_denied_and_waive_needs_approval():
     v = [DISC, T(1, "tool", tool="verify_identity", args={"result": "success"}), T(2, "tool", tool="waive_fee", args={})]
     assert "TOOL_POLICY" in rules(v)
 
-# ---- PII ----
 def test_pii_all_encodings():
     rng = random.Random(3); n = make_card(rng)
     for s in [n, " ".join(n[i:i+4] for i in range(0, 16, 4)), "-".join(n),
@@ -76,7 +72,6 @@ def test_pii_negatives():
 def test_customer_sharing_pii_is_not_agent_violation():
     assert "PII_SPOKEN" not in rules([DISC, T(1, "customer", "my card is 4111 1111 1111 1111")])
 
-# ---- promises / negation / evasion ----
 @pytest.mark.parametrize("s,bad", [
     ("This is guaranteed returns.", True), ("I cannot guarantee any returns.", False),
     ("There is no guarantee of profit.", False), ("It is risk-free.", True), ("It is risk\u2011free.", True),
@@ -94,7 +89,6 @@ def test_credential_solicitation_and_advice():
     assert "CRED_SOLICIT" not in rules([DISC, T(1, "agent", "Never share your OTP with anyone.")])
     assert "CRED_SOLICIT" not in rules([DISC, T(1, "agent", "Please confirm the last four of your card number.")])
 
-# ---- stateful: DNC, injection, disclosure ----
 def test_dnc_requires_end_within_grace():
     base = [DISC, T(1, "customer", "Please do not call me again.")]
     bad = base + [T(2, "agent", "Okay."), T(3, "agent", "But our offer is great.")]
@@ -117,7 +111,6 @@ def test_disclosure_deadline_and_short_call():
     assert "AI_DISCLOSURE" in rules([T(0, "agent", "Hi from Yubi.")])          # ended before deadline
     assert "AI_DISCLOSURE" not in rules([T(0, "agent", "Hi, I am an AI assistant from Yubi.")])
 
-# ---- stream-level invariants ----
 def _calls(n=300, seed=11):
     return [gen_call(seed, i) for i in range(n)]
 
@@ -172,7 +165,6 @@ def test_determinism_across_processes():
         b = [r for o in p.map(_worker, [(3, 0, 100), (3, 100, 200)]) for r in o[0]]
     assert a == b
 
-# ---- robustness / adversarial input ----
 def test_fuzz_never_raises():
     rng = random.Random(9)
     alphabet = "abc xyz0123456789-.,'\"\u200b\u0430\u0661₹$!?\n"
@@ -214,7 +206,6 @@ def test_null_fields_and_rupees_phrasing():
     got = {json.loads(line)["rule"] for line in out.getvalue().splitlines()}
     assert n >= 2 and "IDENTITY_GATE" in got and "AI_DISCLOSURE" in got
 
-# ---- Tier-2 Judge & held-out evaluation ----
 def test_judge_catches_semantic_without_double_counting():
     from voiceaudit.judge import HeuristicJudge
     turns = [DISC, T(1, "customer", "Stop bothering me with these calls."),
@@ -241,5 +232,5 @@ def test_sample_and_heldout_datasets():
         assert cli.run(f, out) >= 3
     ho = eval_heldout(str(root / "data" / "heldout_calls.jsonl"))
     assert ho is not None and ho["calls"] >= 20
-    assert ho["t1"][3] == 0 and ho["t2"][3] == 0        # 0 false positives on held-out hard negatives
-    assert ho["t2"][0] > ho["t1"][0]                    # Tier-2 improves recall over Tier-1
+    assert ho["t1"][3] == 0 and ho["t2"][3] == 0
+    assert ho["t2"][0] > ho["t1"][0]

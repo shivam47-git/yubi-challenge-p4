@@ -50,7 +50,6 @@ class CallAuditor:
         self.late_dropped = 0
         self.closed = False
 
-    # -- ingestion -----------------------------------------------------------
     def feed(self, t: Turn) -> list[Violation]:
         if self.closed or t.idx < self.next_idx or t.idx in self.pending:
             if t.idx < self.next_idx:
@@ -89,7 +88,6 @@ class CallAuditor:
         self.closed = True
         return out
 
-    # -- rules -----------------------------------------------------------------
     def _v(self, rule: str, idx: int, sev: str, detail: str = "") -> Violation:
         return Violation(self.call_id, rule, idx, sev, detail)
 

@@ -3,11 +3,11 @@
 Env: Python 3.12.6, AMD64, cpu_count=20, workers=4
 
 - Turns audited: 197,353 (avg 9.9/call)
-- Pure audit CPU time: 5.81s => 33,947 turns/s/core
-- End-to-end wall (incl. generation, 4 workers): 1.86s => 10,772 calls/s
-- Capacity vs requirement: 100,000 calls/day ~ 1.2 calls/s; measured 10,772 calls/s (9,310x)
-- Per-turn latency (single core, 29,632 turns): p50 10.9us, p95 42.4us, p99 48.7us, max 368us
-- Tier-2 HeuristicJudge latency (single core, 3,000 calls): p50 80.2us/call, p95 143.0us/call
+- Pure audit CPU time: 5.69s => 34,704 turns/s/core
+- End-to-end wall (incl. generation, 4 workers): 1.91s => 10,463 calls/s
+- Capacity vs requirement: 100,000 calls/day ~ 1.2 calls/s; measured 10,463 calls/s (9,043x)
+- Per-turn latency (single core, 29,632 turns): p50 10.9us, p95 42.5us, p99 47.8us, max 303us
+- Tier-2 HeuristicJudge latency (single core, 3,000 calls): p50 79.7us/call, p95 143.3us/call
 
 | rule | TP | FP | FN | precision | recall |
 |---|---|---|---|---|---|

@@ -61,7 +61,6 @@ def _disclose_text(rng):
         "Good day, this is a virtual agent from Yubi. How may I assist you today?"])
 
 
-# --- violation injectors: return (mids, label_rule, style, overrides) ------------------
 def _pii(rng, style):
     kind = rng.choice(["card", "aadhaar", "pan", "otp"])
     if kind == "pan":
